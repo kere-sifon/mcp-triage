@@ -1,0 +1,16 @@
+# MCP server
+mcp[cli]>=1.28.0,<2.0.0
+
+# AWS Bedrock
+boto3>=1.35.0,<2.0.0
+
+# LangGraph / LangChain stack (mirror ci-triage-agent versions when wiring)
+langgraph>=0.2.0,<2.0.0
+langchain-core>=0.3.0,<1.0.0
+langchain-aws>=0.2.0,<1.0.0
+
+# Config
+python-dotenv>=1.0.0,<2.0.0
+
+# TODO: Add your ci-triage-agent package once you know the install path, e.g.:
+# -e ../ci-triage-agent

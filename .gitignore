@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Secrets / local config
+.env
+
+# Local scan artifacts (point SCAN_OUTPUT_DIR here in dev)
+scan-output/
+
+# IDE
+.idea/
+.vscode/
+*.swp
