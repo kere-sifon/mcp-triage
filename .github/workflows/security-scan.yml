@@ -1,0 +1,24 @@
+# Managed by kere-sifon/censcan. All scanning logic, tools and policy live there;
+# keep this file thin. Per-repo tweaks go in .scan-profile.yml, not here.
+name: security-scan
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # lets censcan upload results to the ci-triage bucket via OIDC
+
+concurrency:
+  group: security-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  censcan:
+    uses: kere-sifon/censcan/.github/workflows/scan.yml@main
+    # Pass only the secrets this repo has, e.g.:
+    # secrets:
+    #   NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
