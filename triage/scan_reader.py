@@ -162,7 +162,7 @@ def _list_repo_slugs_s3() -> list[str]:
         for page in paginator.paginate(Bucket=SCAN_RESULTS_S3_BUCKET, Prefix=prefix, Delimiter="/"):
             for common_prefix in page.get("CommonPrefixes", []):
                 slug = common_prefix["Prefix"][len(prefix):].rstrip("/")
-                if slug:
+                if slug and not slug.startswith("_"):  # _history etc. are not repos
                     slugs.add(slug)
     except (BotoCoreError, ClientError) as exc:
         logger.warning("Error listing S3 repo prefixes: %s", exc)
@@ -394,3 +394,47 @@ def list_scan_findings(
         )
 
     return _build_summary(repo, sha, scan_dir, findings, sources)
+
+
+# ─── Weekly git-history secret scan (censcan history-scan) ────────────────────
+# censcan uploads it outside the per-repo layout:
+#   {prefix/}_history/latest.json  and  {prefix/}_history/{YYYY-MM-DD}/history.json
+# Local copies are cached under {SCAN_OUTPUT_DIR}/_history/.
+
+
+def read_history_scan(date: str = "latest", *, base_dir: str | None = None) -> dict[str, Any]:
+    """Load a censcan history-scan result: 'latest' or a YYYY-MM-DD run date."""
+    date = (date or "latest").strip().lower()
+    if date != "latest" and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+        raise ValueError("date must be 'latest' or YYYY-MM-DD")
+    rel = "latest.json" if date == "latest" else f"{date}/history.json"
+    local = Path(base_dir or DEFAULT_SCAN_OUTPUT_DIR).expanduser() / "_history" / rel
+
+    if SCAN_RESULTS_S3_BUCKET:
+        key_prefix = f"{SCAN_RESULTS_S3_PREFIX}/" if SCAN_RESULTS_S3_PREFIX else ""
+        key = f"{key_prefix}_history/{rel}"
+        try:
+            local.parent.mkdir(parents=True, exist_ok=True)
+            _s3_client().download_file(SCAN_RESULTS_S3_BUCKET, key, str(local))  # always refresh
+        except (BotoCoreError, ClientError) as exc:
+            logger.warning("Could not fetch s3://%s/%s: %s", SCAN_RESULTS_S3_BUCKET, key, exc)
+
+    if not local.is_file():
+        raise ScanNotFoundError(
+            f"No history scan found for {date!r} (looked in S3 _history/{rel} and {local}). "
+            "Run censcan-history-scan or check SCAN_RESULTS_S3_BUCKET."
+        )
+    data = json.loads(local.read_text(encoding="utf-8"))
+    leaks = data.get("leaks") or []
+    by_repo: dict[str, int] = {}
+    for leak in leaks:
+        by_repo[leak.get("repo", "?")] = by_repo.get(leak.get("repo", "?"), 0) + 1
+    return {
+        "scanned_at": data.get("scanned_at"),
+        "run_url": data.get("run_url"),
+        "total": len(leaks),
+        "by_repo": dict(sorted(by_repo.items(), key=lambda kv: -kv[1])),
+        "still_in_current_files": sum(1 for leak in leaks if leak.get("in_current_tree")),
+        "leaks": leaks,
+        "errors": data.get("errors") or [],
+    }

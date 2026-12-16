@@ -46,6 +46,7 @@ happens.
 | `list_findings` | Raw severity counts, finding IDs, affected files | `sha="latest"` supported |
 | `triage_findings` | Full Bedrock/LangGraph classification (true positive / needs review / false positive, with rationale) | `sha="latest"` supported |
 | `get_scan_summary` | Combined plain-text report (raw counts + triage verdict) | `sha="latest"` supported |
+| `get_history_secrets` | Secrets found in git history by censcan's weekly history scan (all commits, all branches, values redacted) | `date="latest"` or `YYYY-MM-DD`; optional `repo` filter. Reads `_history/` in the bucket |
 
 ## Setup
 

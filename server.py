@@ -17,6 +17,7 @@ from triage.scan_reader import (
     ScanNotFoundError,
     list_scan_findings,
     list_scanned_repos as _list_scanned_repos,
+    read_history_scan,
     resolve_sha,
     scan_file_paths,
 )
@@ -44,7 +45,9 @@ mcp = FastMCP(
         "Use list_findings to inspect raw scan output, triage_findings to run "
         "the Bedrock/LangGraph supervisor-worker pipeline, and get_scan_summary "
         "for a combined human-readable report. All three accept sha='latest' "
-        "to use the most recently uploaded scan for a repo."
+        "to use the most recently uploaded scan for a repo. "
+        "For secrets anywhere in git history (the weekly censcan history scan), use "
+        "get_history_secrets."
     ),
 )
 
@@ -240,6 +243,35 @@ def get_scan_summary(repo: str, sha: str) -> str:
         lines.append(f"Errors reported: {triage.errors}")
 
     return "\n".join(lines)
+
+
+@mcp.tool()
+@_log_tool("get_history_secrets")
+def get_history_secrets(date: str = "latest", repo: str | None = None) -> dict[str, Any]:
+    """
+    Secrets found in git history by censcan's weekly history scan (every commit on every branch
+    of every org repo, gitleaks with values redacted).
+
+    Use for "what did the history scan find", "which repos have leaked secrets", or to check
+    whether a secret was ever committed. Push-time scans only see current files; this catches
+    keys that were committed and later deleted, which stay recoverable until rotated.
+
+    Args:
+        date: "latest" (default) or the run date as YYYY-MM-DD.
+        repo: optional "org/name" to show only that repo's hits.
+
+    Returns:
+        scanned_at, run_url, total, by_repo counts, still_in_current_files, and leaks: each with
+        repo, id (gitleaks rule), path, line, commit, date, author and in_current_tree.
+        Remediation is rotating the secret; deleting the file doesn't remove it from history.
+    """
+    result = read_history_scan(date)
+    if repo:
+        leaks = [leak for leak in result["leaks"] if leak.get("repo", "").lower() == repo.lower().strip("/")]
+        result = {**result, "leaks": leaks, "total": len(leaks),
+                  "still_in_current_files": sum(1 for leak in leaks if leak.get("in_current_tree")),
+                  "by_repo": {repo: len(leaks)} if leaks else {}}
+    return result
 
 
 def main() -> None:
